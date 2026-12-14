@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BSCS Clearance System</title>
+<style>
+:root{--cyan:#00a9bd;--dark:#087987;--ink:#19323a;--muted:#63777d;--bg:#f3fafb;--line:#d7e8eb;--green:#16813c;--red:#c93636}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px Arial,Helvetica,sans-serif}
+header{background:var(--dark);color:#fff;padding:17px 20px;box-shadow:0 2px 8px #0002}
+.brand{max-width:1000px;margin:auto;font-size:20px;font-weight:800;letter-spacing:.5px}
+main{width:min(100% - 24px,900px);margin:22px auto 40px}.screen{display:none}.screen.active{display:block}
+.card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:22px;box-shadow:0 5px 18px #173a4410}
+h1,h2,h3{margin:0 0 14px;color:var(--dark)}h1{font-size:34px}h2{font-size:24px}h3{font-size:18px}
+p{color:var(--muted);line-height:1.5}.center{text-align:center}.home{max-width:520px;margin:8vh auto}
+button{border:0;border-radius:9px;background:var(--cyan);color:#fff;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer}
+button:hover{filter:brightness(.95)}button.secondary{background:#e8f5f7;color:var(--dark);border:1px solid #b9dce1}
+button.danger{background:var(--red)}button:disabled{opacity:.55;cursor:not-allowed}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.actions button{flex:1;min-width:125px}
+label{display:block;font-weight:700;margin:14px 0 6px;font-size:14px}
+input,select{width:100%;padding:12px;border:1px solid #bdd5da;border-radius:9px;font-size:16px;background:#fbfeff;color:var(--ink)}
+input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
+.hidden{display:none!important}.muted,.small{font-size:13px;color:var(--muted)}.error{color:var(--red);font-size:14px;min-height:20px;margin-top:8px}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:15px}
+.searchrow{display:flex;gap:8px;margin:15px 0}.searchrow input{flex:1;min-width:0}
+.tablehead,.student-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 9px;border-bottom:1px solid var(--line)}
+.tablehead{font-weight:800;background:#e5f5f7;border-radius:8px}
+.student-row .name{font-weight:700;text-align:left;background:transparent;color:var(--dark);padding:5px 0;flex:1;min-width:0;overflow-wrap:anywhere}
+.student-row .name:hover{text-decoration:underline;filter:none}
+.year-heading{background:#e5f5f7;color:var(--dark);font-weight:800;padding:11px;border-radius:8px;margin-top:15px}
+.section-heading{font-size:13px;font-weight:800;color:var(--muted);padding:9px 10px 2px}
+.status{font-size:13px;font-weight:800;padding:7px 10px;border-radius:30px;white-space:nowrap}
+.enrolled{color:var(--green);background:#e7f6ec}.not-enrolled{color:var(--red);background:#fdecec}
+.req{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.req-head{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.preview{display:block;max-width:100%;max-height:280px;object-fit:contain;margin:12px auto 0;border-radius:8px;background:#f5f7f8}
+.password-wrap{display:flex;gap:7px}.password-wrap input{flex:1;min-width:0}.eye{min-width:52px;padding:8px}
+.modal{position:fixed;inset:0;background:#071e24a8;display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.open{display:flex}.modal-box{width:min(100%,480px);max-height:92vh;overflow:auto;background:#fff;border-radius:15px;padding:20px}
+.modal-box video{width:100%;max-height:55vh;background:#111;border-radius:10px}
+.modal-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.modal-actions button{flex:1}
+.file-input{display:none}.upload-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.upload-actions button{flex:1;min-width:130px}
+.note{background:#f1fafb;border-left:4px solid var(--cyan);padding:10px 12px;border-radius:7px}
+@media(max-width:520px){main{width:calc(100% - 16px);margin:12px auto 25px}.card{padding:16px}.home{margin-top:7vh}.student-row{padding:10px 3px}.status{font-size:11px;padding:6px 8px}.tablehead{font-size:13px}}
+</style>
+</head>
+<body>
+<header><div class="brand">BSCS CLEARANCE SYSTEM</div></header>
+<main>
+<section id="home" class="screen active card home center">
+ <h1>CLEARANCE</h1><p>Student clearance and enrollment status</p>
+ <div class="actions"><button onclick="showScreen('login')">STUDENT</button><button class="secondary" onclick="openView()">VIEW</button></div>
+</section>
+<section id="login" class="screen card">
+ <h2>Log In</h2>
+ <label for="studentName">Full NAME</label><input id="studentName" autocomplete="name" placeholder="Enter your full name">
+ <label for="studentPassword">Password</label>
+ <div class="password-wrap"><input id="studentPassword" type="password" autocomplete="current-password" placeholder="Enter password"><button class="secondary eye" type="button" onclick="togglePassword()" aria-label="Show or hide password">◉</button></div>
+ <label for="yearLevel">Year level (first time only)</label>
+ <select id="yearLevel"><option value="">Select year level</option><option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option></select>
+ <label for="section">Section (if your year has one)</label>
+ <select id="section"><option value="">No section</option><option value="A">Section A</option><option value="B">Section B</option></select>
+ <div id="loginError" class="error" role="alert"></div>
+ <div class="actions"><button onclick="login()">Log In</button><button class="secondary" onclick="showScreen('home')">Back</button></div>
+ <p class="small">First time? Enter your name and create a password of at least 4 characters, then select your year level.</p>
+</section>
+<section id="view" class="screen card">
+ <div class="topline"><h2>BSCS CLEARANCE</h2><button class="secondary" onclick="showScreen('home')">Back</button></div>
+ <div class="searchrow"><input id="search" placeholder="Search student name" oninput="renderList()"><button onclick="renderList()">Search</button></div>
+ <div class="tablehead"><span>Student</span><span>Enrolled / Not Enrolled</span></div>
+ <div id="studentList"></div>
+ <p class="small">Tip: Tap a student's name to view details. Press and hold a name to delete that student.</p>
+</section>
+<section id="detail" class="screen card">
+ <div class="topline"><h2 id="detailName"></h2><button class="secondary" onclick="backFromDetail()">Back</button></div>
+ <div id="detailBody"></div>
+</section>
+</main>
+<div id="uploadModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+ <div class="modal-box"><h2 id="uploadTitle">Upload picture</h2>
+  <p>Choose how you want to add this requirement picture.</p>
+  <div class="actions"><button onclick="openCamera()">Take a picture</button><button class="secondary" onclick="openGallery()">Gallery</button></div>
+  <div class="modal-actions"><button class="secondary" onclick="closeModal('uploadModal')">Cancel</button></div>
+ </div>
+</div>
+<div id="cameraModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cameraTitle">
+ <div class="modal-box"><h2 id="cameraTitle">Take a picture</h2><video id="cameraVideo" autoplay playsinline></video>
+  <p id="cameraMessage" class="small">Allow camera access when your browser asks.</p>
+  <div class="modal-actions"><button id="captureBtn" onclick="capturePhoto()">Capture</button><button class="secondary" onclick="closeCamera()">Cancel</button></div>
+ </div>
+</div>
+<input id="galleryInput" class="file-input" type="file" accept="image/*" onchange="gallerySelected(event)">
+<canvas id="photoCanvas" class="hidden"></canvas>
+<script>
+const REQUIREMENTS=[
+ {key:'student_copy',label:'Student copy',button:'Upload student copy'},
+ {key:'admission_card',label:'Admission card',button:'Upload admission card'},
+ {key:'fees',label:'Other fees',button:'Upload proof of payment'}
+];
+const STORAGE_KEY='bscs_clearance_records_v2';
+let records=loadRecords(),currentRecord=null,detailOrigin='view',editUnlocked=false;
+let uploadKey=null,cameraStream=null,longPressTimer=null,longPressTriggered=false;
+function loadRecords(){try{const data=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(data)?data:[]}catch(e){return []}}
+function saveRecords(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(records));return true}catch(e){alert('Could not save. Browser storage may be full. Try a smaller picture.');return false}}
+function showScreen(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active')}
+function isEnrolled(r){return !!r.student_copy}
+function statusHTML(ok,yes='Enrolled',no='Not Enrolled'){return `<span class="status ${ok?'enrolled':'not-enrolled'}">${ok?yes:no}</span>`}
+function togglePassword(){const p=document.getElementById('studentPassword');p.type=p.type==='password'?'text':'password'}
+function hex(bytes){return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function passwordHash(password,salt){
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:100000,hash:'SHA-256'},key,256);
+ return hex(bits);
+}
+async function makePassword(password){const salt=hex(crypto.getRandomValues(new Uint8Array(16)));return salt+'$'+await passwordHash(password,salt)}
+async function verifyOrClaim(record,password){
+ if(!record.password){record.password=await makePassword(password);saveRecords();return true}
+ try{const [salt,stored]=record.password.split('$');return !!salt&&!!stored&&(await passwordHash(password,salt))===stored}catch(e){return false}
+}
+async function login(){
+ const name=document.getElementById('studentName').value.trim().toUpperCase();
+ const password=document.getElementById('studentPassword').value;
+ const year=document.getElementById('yearLevel').value;
+ const section=document.getElementById('section').value;
+ const error=document.getElementById('loginError');error.textContent='';
+ if(!name||!password){error.textContent='Please enter your name and password.';return}
+ let record=records.find(r=>r.name===name),isNew=false;
+ if(record){if(!await verifyOrClaim(record,password)){error.textContent='That password does not match this name.';return}}
+ else{
+  if(!year){error.textContent='First time? Please choose your year level.';return}
+  if(password.length<4){error.textContent='Use at least 4 characters.';return}
+  record={name,year,section,password:await makePassword(password),student_copy:'',admission_card:'',fees:''};
+  records.push(record);saveRecords();isNew=true;
+ }
+ document.getElementById('studentName').value='';document.getElementById('studentPassword').value='';
+ document.getElementById('yearLevel').value='';document.getElementById('section').value='';
+ currentRecord=record;detailOrigin='student';editUnlocked=true;renderDetail();showScreen('detail');
+ if(isNew)alert(name+' is registered. Upload your requirements below.');
+}
+function openView(){document.getElementById('search').value='';renderList();showScreen('view')}
+function renderList(){
+ const q=document.getElementById('search').value.trim().toUpperCase(),root=document.getElementById('studentList');root.innerHTML='';
+ let found=0;
+ for(const year of ['1st Year','2nd Year','3rd Year','4th Year']){
+  const students=records.filter(r=>r.year===year&&r.name.includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
+  if(q&&!students.length)continue;
+  const heading=document.createElement('div');heading.className='year-heading';heading.textContent=year;root.append(heading);
+  const groups=[{label:'',section:''},{label:'(A)',section:'A'},{label:'(B)',section:'B'}];
+  for(const group of groups){
+   const members=students.filter(r=>(r.section||'')===group.section);if(!members.length)continue;
+   if(group.label){const sub=document.createElement('div');sub.className='section-heading';sub.textContent=group.label;root.append(sub)}
+   members.forEach((r,index)=>{
+    const row=document.createElement('div');row.className='student-row';
+    const name=document.createElement('button');name.className='name';name.textContent=(index+1)+'. '+r.name;
+    name.addEventListener('click',()=>{if(longPressTriggered){longPressTriggered=false;return}currentRecord=r;detailOrigin='view';editUnlocked=false;renderDetail();showScreen('detail')});
+    name.addEventListener('pointerdown',()=>{longPressTriggered=false;longPressTimer=setTimeout(()=>{longPressTriggered=true;confirmDelete(r)},700)});
+    ['pointerup','pointerleave','pointercancel'].forEach(ev=>name.addEventListener(ev,()=>clearTimeout(longPressTimer)));
+    name.addEventListener('contextmenu',e=>{e.preventDefault();confirmDelete(r)});
+    row.append(name);const status=document.createElement('span');status.className='status '+(isEnrolled(r)?'enrolled':'not-enrolled');status.textContent=isEnrolled(r)?'Enrolled':'Not Enrolled';row.append(status);root.append(row);found++;
+   });
+  }
+ }
+ if(!found)root.innerHTML='<p class="center">No student found.</p>';
+}
+function confirmDelete(record){if(confirm('Delete '+record.name+'?\nTheir pictures will also be deleted.')){records=records.filter(r=>r!==record);saveRecords();if(currentRecord===record)currentRecord=null;renderList()}}
+function renderDetail(){
+ const r=currentRecord;if(!r)return;
+ document.getElementById('detailName').textContent=r.name;
+ const body=document.getElementById('detailBody');body.innerHTML='';
+ const addInfo=(left,right,ok=null)=>{const row=document.createElement('div');row.className='student-row';const l=document.createElement('strong');l.textContent=left;row.append(l);if(ok===null){const v=document.createElement('span');v.textContent=right;row.append(v)}else{const s=document.createElement('span');s.className='status '+(ok?'enrolled':'not-enrolled');s.textContent=right;row.append(s)}body.append(row)};
+ addInfo('Year level',r.year);if(r.section)addInfo('Section','Section '+r.section);addInfo('Status',isEnrolled(r)?'Enrolled':'Not Enrolled',isEnrolled(r));
+ const heading=document.createElement('h3');heading.style.marginTop='22px';heading.textContent='Requirements:';body.append(heading);
+ REQUIREMENTS.forEach(req=>{
+  const path=r[req.key],box=document.createElement('div');box.className='req';
+  const head=document.createElement('div');head.className='req-head';const title=document.createElement('strong');title.textContent=req.label;
+  const state=document.createElement('span');state.className='status '+(path?'enrolled':'not-enrolled');state.textContent=path?'Submitted':'Missing';head.append(title,state);box.append(head);
+  if(path){const img=document.createElement('img');img.className='preview';img.src=path;img.alt=req.label;box.append(img)}
+  if(editUnlocked){const controls=document.createElement('div');controls.className='upload-actions';const upload=document.createElement('button');upload.textContent=path?'Change picture':req.button;upload.onclick=()=>askUpload(req.key);controls.append(upload);box.append(controls)}
+  body.append(box);
+ });
+ if(!editUnlocked){
+  const note=document.createElement('p');note.className='note';note.textContent='View only. Only this student can edit.';body.append(note);
+  const unlock=document.createElement('button');unlock.textContent='Enter password to edit';unlock.onclick=unlockStudent;body.append(unlock);
+ }else{
+  const note=document.createElement('p');note.className='small';note.textContent='You are signed in. Your changes are saved in this browser.';body.append(note);
+ }
+}
+async function unlockStudent(){const pass=prompt('Password for '+currentRecord.name);if(pass===null)return;if(await verifyOrClaim(currentRecord,pass)){editUnlocked=true;renderDetail()}else alert('Wrong password')}
+function backFromDetail(){if(detailOrigin==='student')showScreen('home');else openView()}
+function askUpload(key){uploadKey=key;document.getElementById('uploadModal').classList.add('open')}
+function closeModal(id){document.getElementById(id).classList.remove('open')}
+function openGallery(){closeModal('uploadModal');const input=document.getElementById('galleryInput');input.value='';input.click()}
+function gallerySelected(event){const file=event.target.files&&event.target.files[0];if(file)readImageFile(file)}
+function readImageFile(file){
+ if(!file.type.startsWith('image/')){alert('That file is not a picture.');return}
+ if(file.size>12*1024*1024){alert('Please choose a picture smaller than 12 MB.');return}
+ const reader=new FileReader();reader.onload=()=>saveUploadedImage(reader.result);reader.onerror=()=>alert('Could not read that picture.');reader.readAsDataURL(file);
+}
+function saveUploadedImage(data){
+ if(!currentRecord||!uploadKey)return;
+ const old=currentRecord[uploadKey];currentRecord[uploadKey]=data;
+ if(!saveRecords()){currentRecord[uploadKey]=old;return}
+ renderDetail();
+}
+async function openCamera(){
+ closeModal('uploadModal');const modal=document.getElementById('cameraModal'),video=document.getElementById('cameraVideo'),message=document.getElementById('cameraMessage');
+ modal.classList.add('open');document.getElementById('captureBtn').disabled=true;
+ try{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Camera access requires HTTPS or localhost. You can use Gallery instead.');
+  cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  video.srcObject=cameraStream;await video.play();document.getElementById('captureBtn').disabled=false;message.textContent='Camera ready. Press Capture when ready.';
+ }catch(e){message.textContent=e.message||'Camera unavailable. Please use Gallery.'}
+}
+function capturePhoto(){
+ const video=document.getElementById('cameraVideo');if(!video.videoWidth){alert('Camera is not ready yet.');return}
+ const canvas=document.getElementById('photoCanvas'),max=1600,scale=Math.min(1,max/video.videoWidth);
+ canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+ canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+ canvas.toBlob(blob=>{if(blob){const file=new File([blob],'camera-picture.jpg',{type:'image/jpeg'});readImageFile(file);closeCamera()}else alert('Could not capture picture.')},'image/jpeg',.88);
+}
+function closeCamera(){if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}document.getElementById('cameraVideo').srcObject=null;closeModal('cameraModal')}
+window.addEventListener('beforeunload',()=>{if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop())});
+</script>
+</body>
+</html>

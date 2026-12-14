@@ -43,8 +43,6 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
 .note{background:#f1fafb;border-left:4px solid var(--cyan);padding:10px 12px;border-radius:7px}
 @media(max-width:520px){main{width:calc(100% - 16px);margin:12px auto 25px}.card{padding:16px}.home{margin-top:7vh}.student-row{padding:10px 3px}.status{font-size:11px;padding:6px 8px}.tablehead{font-size:13px}}
 </style>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 </head>
 <body>
 <header><div class="brand">BSCS CLEARANCE SYSTEM</div></header>
@@ -54,28 +52,17 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
  <div class="actions"><button onclick="showScreen('login')">STUDENT</button><button class="secondary" onclick="openView()">VIEW</button></div>
 </section>
 <section id="login" class="screen active card">
- <h2>Student Sign In</h2>
- <p>Sign in or create an account to access your clearance.</p>
- <label for="studentName">Full name (for new accounts)</label><input id="studentName" autocomplete="name" placeholder="Enter your full name">
- <label for="studentEmail">Email address</label><input id="studentEmail" type="email" autocomplete="email" placeholder="Enter your email address">
+ <h2>Log In</h2>
+ <label for="studentName">Full NAME</label><input id="studentName" autocomplete="name" placeholder="Enter your full name">
  <label for="studentPassword">Password</label>
  <div class="password-wrap"><input id="studentPassword" type="password" autocomplete="current-password" placeholder="Enter password"><button class="secondary eye" type="button" onclick="togglePassword()" aria-label="Show or hide password">◉</button></div>
- <label for="yearLevel">Year level (new accounts)</label>
+ <label for="yearLevel">Year level (first time only)</label>
  <select id="yearLevel"><option value="">Select year level</option><option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option></select>
  <label for="section">Section (if your year has one)</label>
  <select id="section"><option value="">No section</option><option value="A">Section A</option><option value="B">Section B</option></select>
- <div class="actions"><button onclick="login()">Log In</button><button class="secondary" onclick="createAccount()">Create Account</button></div>
- <div class="center"><p class="small">Or continue with</p></div>
- <div class="actions">
-  <button class="secondary" onclick="socialLogin('google')">Google</button>
-  <button class="secondary" onclick="socialLogin('facebook')">Facebook</button>
- </div>
- <div class="actions">
-  <button class="secondary" onclick="socialLogin('apple')">Apple</button>
-  <button class="secondary" onclick="socialLogin('microsoft')">Microsoft</button>
- </div>
  <div id="loginError" class="error" role="alert"></div>
- <p class="small">Use your school email if one has been provided. Your clearance records remain in this browser for now.</p>
+ <div class="actions"><button onclick="login()">Log In</button><button class="secondary" onclick="showScreen('home')">Back</button></div>
+ <p class="small">First time? Enter your name and create a password of at least 4 characters, then select your year level.</p>
 </section>
 <section id="view" class="screen card">
  <div class="topline"><h2>BSCS CLEARANCE</h2><button class="secondary" onclick="showScreen('home')">Back</button></div>
@@ -85,7 +72,7 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
  <p class="small">Tip: Tap a student's name to view details. Press and hold a name to delete that student.</p>
 </section>
 <section id="detail" class="screen card">
- <div class="topline"><h2 id="detailName"></h2><div class="actions"><button class="secondary" onclick="backFromDetail()">Back</button><button class="secondary" onclick="logout()">Log Out</button></div></div>
+ <div class="topline"><h2 id="detailName"></h2><button class="secondary" onclick="backFromDetail()">Back</button></div>
  <div id="detailBody"></div>
 </section>
 </main>
@@ -111,17 +98,6 @@ const REQUIREMENTS=[
  {key:'fees',label:'Other fees',button:'Upload proof of payment'}
 ];
 const STORAGE_KEY='bscs_clearance_records_v2';
-const firebaseConfig={
- apiKey:"AIzaSyBSmCYM9mqv7DrN9GJJXEliVT1tmbqDyYY",
- authDomain:"bscs-clearance-system.firebaseapp.com",
- projectId:"bscs-clearance-system",
- storageBucket:"bscs-clearance-system.firebasestorage.app",
- messagingSenderId:"96933033931",
- appId:"1:96933033931:web:dd690fbab6a29b18c8284e"
-};
-firebase.initializeApp(firebaseConfig);
-const auth=firebase.auth();
-auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(e=>console.warn(e));
 let records=loadRecords(),currentRecord=null,detailOrigin='view',editUnlocked=false;
 let uploadKey=null,cameraStream=null,longPressTimer=null,longPressTriggered=false;
 function loadRecords(){try{const data=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(data)?data:[]}catch(e){return []}}
@@ -141,110 +117,26 @@ async function verifyOrClaim(record,password){
  if(!record.password){record.password=await makePassword(password);saveRecords();return true}
  try{const [salt,stored]=record.password.split('$');return !!salt&&!!stored&&(await passwordHash(password,salt))===stored}catch(e){return false}
 }
-function login(){
- const email=document.getElementById('studentEmail').value.trim();
- const password=document.getElementById('studentPassword').value;
- const error=document.getElementById('loginError');error.textContent='';
- if(!email||!password){error.textContent='Enter your email address and password.';return}
- auth.signInWithEmailAndPassword(email,password)
-  .then(result=>completeSignIn(result.user))
-  .catch(e=>showAuthError(e));
-}
-function createAccount(){
+async function login(){
  const name=document.getElementById('studentName').value.trim().toUpperCase();
- const email=document.getElementById('studentEmail').value.trim();
  const password=document.getElementById('studentPassword').value;
  const year=document.getElementById('yearLevel').value;
  const section=document.getElementById('section').value;
  const error=document.getElementById('loginError');error.textContent='';
- if(!name||!email||!password||!year){error.textContent='For a new account, enter your name, email, password, and year level.';return}
- if(password.length<6){error.textContent='Password must be at least 6 characters.';return}
- auth.createUserWithEmailAndPassword(email,password)
-  .then(async result=>{
-   await result.user.updateProfile({displayName:name});
-   createOrOpenRecord(result.user,name,year,section);
-  })
-  .catch(e=>showAuthError(e));
-}
-function createOrOpenRecord(user,name,year,section){
- let record=records.find(r=>r.uid===user.uid||r.email===user.email);
- if(!record){
-  record={uid:user.uid,email:user.email||'',name:(name||user.displayName||'STUDENT').toUpperCase(),year:year||'',section:section||'',student_copy:'',admission_card:'',fees:''};
-  records.push(record);saveRecords();
- }else{
-  record.uid=user.uid;record.email=user.email||record.email;
-  if(name)record.name=name.toUpperCase();
-  if(year)record.year=year;
-  if(section!==undefined)record.section=section;
-  saveRecords();
+ if(!name||!password){error.textContent='Please enter your name and password.';return}
+ let record=records.find(r=>r.name===name),isNew=false;
+ if(record){if(!await verifyOrClaim(record,password)){error.textContent='That password does not match this name.';return}}
+ else{
+  if(!year){error.textContent='First time? Please choose your year level.';return}
+  if(password.length<4){error.textContent='Use at least 4 characters.';return}
+  record={name,year,section,password:await makePassword(password),student_copy:'',admission_card:'',fees:''};
+  records.push(record);saveRecords();isNew=true;
  }
+ document.getElementById('studentName').value='';document.getElementById('studentPassword').value='';
+ document.getElementById('yearLevel').value='';document.getElementById('section').value='';
  currentRecord=record;detailOrigin='student';editUnlocked=true;renderDetail();showScreen('detail');
+ if(isNew)alert(name+' is registered. Upload your requirements below.');
 }
-function completeSignIn(user){
- const error=document.getElementById('loginError');error.textContent='';
- let record=records.find(r=>r.uid===user.uid|| (user.email&&r.email===user.email));
- if(record){
-  record.uid=user.uid;record.email=user.email||record.email;saveRecords();
-  currentRecord=record;detailOrigin='student';editUnlocked=true;renderDetail();showScreen('detail');
-  return;
- }
- const name=(document.getElementById('studentName').value.trim()||user.displayName||'').toUpperCase();
- const year=document.getElementById('yearLevel').value;
- const section=document.getElementById('section').value;
- if(!name||!year){
-  if(user.displayName)document.getElementById('studentName').value=user.displayName;
-  error.textContent='Account signed in. For your first visit, enter your full name and year level, then tap Continue Profile.';
-  let btn=document.getElementById('completeProfileBtn');
-  if(!btn){btn=document.createElement('button');btn.id='completeProfileBtn';btn.textContent='Continue Profile';btn.onclick=()=>finishProfile(user);document.getElementById('login').appendChild(btn)}
-  return;
- }
- createOrOpenRecord(user,name,year,section);
-}
-function finishProfile(user){
- const name=document.getElementById('studentName').value.trim().toUpperCase();
- const year=document.getElementById('yearLevel').value;
- const section=document.getElementById('section').value;
- const error=document.getElementById('loginError');
- if(!name||!year){error.textContent='Enter your full name and year level.';return}
- const btn=document.getElementById('completeProfileBtn');if(btn)btn.remove();
- createOrOpenRecord(user,name,year,section);
-}
-function socialLogin(providerName){
- const error=document.getElementById('loginError');error.textContent='';
- let provider;
- if(providerName==='google')provider=new firebase.auth.GoogleAuthProvider();
- else if(providerName==='facebook')provider=new firebase.auth.FacebookAuthProvider();
- else if(providerName==='apple')provider=new firebase.auth.OAuthProvider('apple.com');
- else if(providerName==='microsoft')provider=new firebase.auth.OAuthProvider('microsoft.com');
- else return;
- auth.signInWithPopup(provider)
-  .then(result=>completeSignIn(result.user))
-  .catch(e=>showAuthError(e));
-}
-function showAuthError(e){
- const error=document.getElementById('loginError');
- const messages={
-  'auth/email-already-in-use':'This email already has an account. Please log in.',
-  'auth/invalid-email':'Please enter a valid email address.',
-  'auth/weak-password':'Choose a password with at least 6 characters.',
-  'auth/user-not-found':'No account was found for this email. Create an account first.',
-  'auth/wrong-password':'Incorrect email or password.',
-  'auth/invalid-credential':'Incorrect email or password.',
-  'auth/popup-blocked':'The sign-in popup was blocked. Allow popups and try again.',
-  'auth/unauthorized-domain':'This website domain is not authorized in Firebase Authentication.',
-  'auth/operation-not-allowed':'This sign-in provider is not enabled in Firebase yet.',
-  'auth/account-exists-with-different-credential':'This email is already registered using another sign-in method.'
- };
- error.textContent=messages[e.code]||e.message||'Sign-in failed. Please try again.';
-}
-function logout(){
- auth.signOut().then(()=>{currentRecord=null;editUnlocked=false;showScreen('login')}).catch(showAuthError);
-}
-auth.onAuthStateChanged(user=>{
- if(!user)return;
- const record=records.find(r=>r.uid===user.uid||(user.email&&r.email===user.email));
- if(record){currentRecord=record;detailOrigin='student';editUnlocked=true;renderDetail();showScreen('detail')}
-});
 function openView(){document.getElementById('search').value='';renderList();showScreen('view')}
 function renderList(){
  const q=document.getElementById('search').value.trim().toUpperCase(),root=document.getElementById('studentList');root.innerHTML='';

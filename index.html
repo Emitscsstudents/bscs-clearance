@@ -53,7 +53,7 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
 </section>
 <section id="login" class="screen card">
  <h2>Log In</h2>
- <label for="studentName">Full NAME</label><input id="studentName" autocomplete="name" placeholder="Enter your full name">
+ <label for="studentName">Full Name</label><input id="studentName" autocomplete="name" autocapitalize="characters" oninput="this.value=this.value.toUpperCase()" style="text-transform:uppercase" placeholder="Enter your full name">
  <label for="studentPassword">Password</label>
  <div class="password-wrap"><input id="studentPassword" type="password" autocomplete="current-password" placeholder="Enter password"><button class="secondary eye" type="button" onclick="togglePassword()" aria-label="Show or hide password">◉</button></div>
  <label for="yearLevel">Year level (first time only)</label>

@@ -91,6 +91,10 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
 </div>
 <input id="galleryInput" class="file-input" type="file" accept="image/*" onchange="gallerySelected(event)">
 <canvas id="photoCanvas" class="hidden"></canvas>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
 <script>
 const REQUIREMENTS=[
  {key:'student_copy',label:'Student copy',button:'Upload student copy'},
@@ -98,10 +102,58 @@ const REQUIREMENTS=[
  {key:'fees',label:'Other fees',button:'Upload proof of payment'}
 ];
 const STORAGE_KEY='bscs_clearance_records_v2';
+const firebaseConfig = {
+ apiKey: "AIzaSyBSmCYM9mqv7DrN9GJJXEliVT1tmbqDyYY",
+ authDomain: "bscs-clearance-system.firebaseapp.com",
+ projectId: "bscs-clearance-system",
+ storageBucket: "bscs-clearance-system.firebasestorage.app",
+ messagingSenderId: "96933033931",
+ appId: "1:96933033931:web:dd690fbab6a29b18c8284e"
+};
+firebase.initializeApp(firebaseConfig);
+const db=firebase.firestore(), cloudStorage=firebase.storage(), auth=firebase.auth();
+let cloudReady=false,firstCloudSnapshot=true,cloudSyncError='';
 let records=loadRecords(),currentRecord=null,detailOrigin='view',editUnlocked=false;
+function recordId(r){return encodeURIComponent(r.name.trim().toUpperCase())}
+async function startCloudSync(){
+ try{
+  await auth.signInAnonymously();
+  db.collection('students').onSnapshot(async snapshot=>{
+   const remote=snapshot.docs.map(d=>d.data());
+   if(firstCloudSnapshot){
+    firstCloudSnapshot=false;
+    const merged=new Map(remote.map(r=>[recordId(r),r]));
+    for(const local of records){
+     const id=recordId(local);
+     if(!merged.has(id)){merged.set(id,local);await db.collection('students').doc(id).set(local)}
+    }
+    records=[...merged.values()];
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(records));
+    cloudReady=true;
+   }else{
+    records=remote;
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(records));
+   }
+   if(document.getElementById('view').classList.contains('active'))renderList();
+   if(currentRecord){
+    const updated=records.find(r=>r.name===currentRecord.name);
+    if(updated){currentRecord=updated;if(document.getElementById('detail').classList.contains('active'))renderDetail()}
+    else if(document.getElementById('detail').classList.contains('active'))backFromDetail();
+   }
+  },err=>{cloudSyncError=err.message;console.error('Cloud sync:',err)});
+ }catch(err){cloudSyncError=err.message;console.error('Firebase sign-in failed:',err)}
+}
+startCloudSync();
 let uploadKey=null,cameraStream=null,longPressTimer=null,longPressTriggered=false;
 function loadRecords(){try{const data=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(data)?data:[]}catch(e){return []}}
-function saveRecords(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(records));return true}catch(e){alert('Could not save. Browser storage may be full. Try a smaller picture.');return false}}
+function saveRecords(){
+ try{localStorage.setItem(STORAGE_KEY,JSON.stringify(records))}
+ catch(e){alert('Could not save locally. Browser storage may be full.');return false}
+ if(cloudReady){
+  records.forEach(r=>db.collection('students').doc(recordId(r)).set(r).catch(e=>{console.error(e);alert('Cloud save failed: '+e.message)}));
+ }
+ return true
+}
 function showScreen(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active')}
 function isEnrolled(r){return !!r.student_copy}
 function statusHTML(ok,yes='Enrolled',no='Not Enrolled'){return `<span class="status ${ok?'enrolled':'not-enrolled'}">${ok?yes:no}</span>`}
@@ -162,7 +214,7 @@ function renderList(){
  }
  if(!found)root.innerHTML='<p class="center">No student found.</p>';
 }
-function confirmDelete(record){if(confirm('Delete '+record.name+'?\nTheir pictures will also be deleted.')){records=records.filter(r=>r!==record);saveRecords();if(currentRecord===record)currentRecord=null;renderList()}}
+function confirmDelete(record){if(confirm('Delete '+record.name+'?\nTheir pictures will also be deleted.')){records=records.filter(r=>r!==record);saveRecords();if(cloudReady){db.collection('students').doc(recordId(record)).delete().catch(e=>alert('Cloud delete failed: '+e.message));}if(currentRecord===record)currentRecord=null;renderList()}}
 function renderDetail(){
  const r=currentRecord;if(!r)return;
  document.getElementById('detailName').textContent=r.name;
@@ -196,11 +248,16 @@ function readImageFile(file){
  if(file.size>12*1024*1024){alert('Please choose a picture smaller than 12 MB.');return}
  const reader=new FileReader();reader.onload=()=>saveUploadedImage(reader.result);reader.onerror=()=>alert('Could not read that picture.');reader.readAsDataURL(file);
 }
-function saveUploadedImage(data){
+async function saveUploadedImage(data){
  if(!currentRecord||!uploadKey)return;
- const old=currentRecord[uploadKey];currentRecord[uploadKey]=data;
- if(!saveRecords()){currentRecord[uploadKey]=old;return}
- renderDetail();
+ const key=uploadKey,record=currentRecord,old=record[key];
+ try{
+  const ref=cloudStorage.ref('clearance/'+recordId(record)+'/'+key+'-'+Date.now()+'.jpg');
+  const result=await ref.putString(data,'data_url',{contentType:'image/jpeg'});
+  record[key]=await result.ref.getDownloadURL();
+  if(!saveRecords()){record[key]=old;return}
+  renderDetail();
+ }catch(e){alert('Picture upload failed: '+e.message)}
 }
 async function openCamera(){
  closeModal('uploadModal');const modal=document.getElementById('cameraModal'),video=document.getElementById('cameraVideo'),message=document.getElementById('cameraMessage');

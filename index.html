@@ -25,7 +25,7 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
 .searchrow{display:flex;gap:8px;margin:15px 0}.searchrow input{flex:1;min-width:0}
 .tablehead,.student-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 9px;border-bottom:1px solid var(--line)}
 .tablehead{font-weight:800;background:#e5f5f7;border-radius:8px}
-.student-row .name{font-weight:700;text-align:left;background:transparent;color:var(--dark);padding:5px 0;flex:1;min-width:0;overflow-wrap:anywhere}
+.student-row .name{font-weight:700;text-align:left;background:transparent;color:var(--dark);padding:5px 0;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;font-size:clamp(11px,3.2vw,15px)}
 .student-row .name:hover{text-decoration:underline;filter:none}
 .year-heading{background:#e5f5f7;color:var(--dark);font-weight:800;padding:11px;border-radius:8px;margin-top:15px}
 .section-heading{font-size:13px;font-weight:800;color:var(--muted);padding:9px 10px 2px}
@@ -103,6 +103,25 @@ const SUPABASE_KEY='sb_publishable_cLlU7lSrKo8M2aLzm5GA_g_5AFU7_89';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let records=[],directoryRecords=[],currentRecord=null,currentUser=null,detailOrigin='view',editUnlocked=false;
 function recordId(r){return r.id}
+function formatStudentName(value){
+ const raw=String(value||'').trim().replace(/\\s+/g,' ');
+ if(!raw)return '';
+ const title=s=>s.toLowerCase().replace(/(^|[\\s'-])([a-z])/g,(m,p,l)=>p+l.toUpperCase());
+ let surname,given;
+ if(raw.includes(',')){
+  const parts=raw.split(',');surname=parts.shift().trim();given=parts.join(',').trim();
+ }else{
+  const parts=raw.split(' ').filter(Boolean);
+  if(parts.length<2)return title(raw);
+  surname=parts.pop();given=parts.join(' ');
+ }
+ given=given.split(' ').map(part=>/^[A-Za-z]\\.?$/.test(part)?part.replace(/\\.?$/,'.').toUpperCase():title(part)).join(' ');
+ return title(surname)+', '+given;
+}
+function studentSortName(value){
+ const formatted=formatStudentName(value);
+ return formatted.split(',')[0].toLocaleLowerCase()+' '+formatted.split(',').slice(1).join(',').toLocaleLowerCase();
+}
 async function loadDirectory(){
  const {data,error}=await sb.from('student_directory').select('id,name,year,section,enrolled,student_copy,admission_card,fees,student_copy_submitted,admission_card_submitted,fees_submitted').order('year').order('name');
  if(error){console.error(error);document.getElementById('studentList').innerHTML='<p class="error">Could not load student list. Please check the Supabase setup.</p>';return}
@@ -188,7 +207,7 @@ function renderList(){
  const q=document.getElementById('search').value.trim().toUpperCase(),root=document.getElementById('studentList');root.innerHTML='';
  let found=0;
  for(const year of ['1st Year','2nd Year','3rd Year','4th Year']){
-  const students=directoryRecords.filter(r=>r.year===year&&String(r.name||'').includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
+  const students=directoryRecords.filter(r=>r.year===year&&(String(r.name||'').toUpperCase().includes(q)||formatStudentName(r.name).toUpperCase().includes(q))).sort((a,b)=>studentSortName(a.name).localeCompare(studentSortName(b.name)));
   if(q&&!students.length)continue;
   const heading=document.createElement('div');heading.className='year-heading';heading.textContent=year;root.append(heading);
   const groups=[{label:'',section:''},{label:'(A)',section:'A'},{label:'(B)',section:'B'}];
@@ -197,7 +216,7 @@ function renderList(){
    if(group.label){const sub=document.createElement('div');sub.className='section-heading';sub.textContent=group.label;root.append(sub)}
    members.forEach((r,index)=>{
     const row=document.createElement('div');row.className='student-row';
-    const name=document.createElement('span');name.className='name';name.textContent=(index+1)+'. '+r.name;name.title='Tap to view details';name.style.cursor='pointer';name.onclick=()=>openDirectoryStudent(r);row.append(name);
+    const name=document.createElement('span');name.className='name';name.textContent=(index+1)+'. '+formatStudentName(r.name);name.title='Tap to view details';name.style.cursor='pointer';name.onclick=()=>openDirectoryStudent(r);row.append(name);
     const status=document.createElement('span');status.className='status '+(r.enrolled?'enrolled':'not-enrolled');status.textContent=r.enrolled?'Enrolled':'Not Enrolled';row.append(status);
     const del=document.createElement('button');del.type='button';del.className='danger';del.textContent='Delete';del.style.padding='8px 10px';del.style.fontSize='12px';del.onclick=()=>deleteStudentRecord(r);row.append(del);
     let pressTimer=null;row.addEventListener('touchstart',()=>{pressTimer=setTimeout(()=>{pressTimer=null;deleteStudentRecord(r)},650)},{passive:true});row.addEventListener('touchend',()=>{if(pressTimer)clearTimeout(pressTimer);pressTimer=null});row.addEventListener('touchmove',()=>{if(pressTimer)clearTimeout(pressTimer);pressTimer=null});row.addEventListener('contextmenu',e=>{e.preventDefault();deleteStudentRecord(r)});root.append(row);found++;
@@ -208,7 +227,7 @@ function renderList(){
 }
 async function renderDetail(){
  const r=currentRecord;if(!r)return;
- document.getElementById('detailName').textContent=r.name;
+ document.getElementById('detailName').textContent=formatStudentName(r.name);
  const body=document.getElementById('detailBody');body.innerHTML='';
  const addInfo=(left,right,ok=null)=>{const row=document.createElement('div');row.className='student-row';const l=document.createElement('strong');l.textContent=left;row.append(l);if(ok===null){const v=document.createElement('span');v.textContent=right;row.append(v)}else{const s=document.createElement('span');s.className='status '+(ok?'enrolled':'not-enrolled');s.textContent=right;row.append(s)}body.append(row)};
  addInfo('Year level',r.year);if(r.section)addInfo('Section','Section '+r.section);addInfo('Status',r.student_copy?'Enrolled':'Not Enrolled',!!r.student_copy);
@@ -260,7 +279,7 @@ async function openDirectoryStudent(r){
  showScreen('detail');
 }
 async function renderPublicDetail(r){
- document.getElementById('detailName').textContent=r.name||'Student details';
+ document.getElementById('detailName').textContent=formatStudentName(r.name)||'Student details';
  const body=document.getElementById('detailBody');body.innerHTML='';
  const add=(label,value,ok=null)=>{
   const row=document.createElement('div');row.className='student-row';

@@ -225,31 +225,37 @@ async function renderDetail(){
   body.append(box);
  }
  if(!editUnlocked && currentUser && currentUser.id===r.id){
-  const editButton=document.createElement('button');editButton.textContent='Unlock Editing';editButton.onclick=unlockRequirementEditing;body.append(editButton);
-  const note=document.createElement('p');note.className='note';note.textContent='Enter your student account password to unlock the buttons for uploading or changing your requirement photos.';body.append(note);
+  const editButton=document.createElement('button');editButton.textContent='Edit My Requirements';editButton.onclick=()=>{
+   editButton.classList.add('hidden');const panel=document.createElement('div');panel.className='req';panel.style.marginTop='12px';
+   const label=document.createElement('label');label.textContent='Enter your student account password';
+   const password=document.createElement('input');password.type='password';password.autocomplete='current-password';password.placeholder='Student account password';
+   const verify=document.createElement('button');verify.textContent='Verify Password';verify.style.marginTop='10px';
+   const message=document.createElement('p');message.className='error';
+   verify.onclick=async()=>{verify.disabled=true;message.textContent='Checking password...';const ok=await unlockRequirementEditing(password.value);if(!ok){verify.disabled=false;message.textContent='Incorrect password. Please try again.';}};
+   panel.append(label,password,verify,message);body.insertBefore(panel,editButton.nextSibling);password.focus();
+  };body.append(editButton);
+  const note=document.createElement('p');note.className='note';note.textContent='Editing is locked. Verify your password before uploading or changing requirement photos.';body.append(note);
  }else if(!editUnlocked){const note=document.createElement('p');note.className='note';note.textContent='Only this student can edit their own requirement photos.';body.append(note)}
- else{const note=document.createElement('p');note.className='small';note.textContent='Editing unlocked. Your changes are saved to your student account.';body.append(note)}
+ else{const note=document.createElement('p');note.className='small';note.textContent='Your requirement editing session is unlocked.';body.append(note)}
 }
-async function unlockRequirementEditing(){
- if(!currentUser||!currentRecord||currentUser.id!==currentRecord.id){alert('Only the student who owns this record can edit it.');return;}
- const password=prompt('Enter your student account password to unlock editing:');
- if(password===null)return;
- if(!password){alert('Please enter your password.');return;}
+async function unlockRequirementEditing(password){
+ if(!currentUser||!currentRecord||currentUser.id!==currentRecord.id){alert('Only the student who owns this record can edit it.');return false;}
+ if(!password)return false;
  try{
   const {data,error}=await sb.auth.signInWithPassword({email:currentUser.email,password});
-  if(error||!data.user||data.user.id!==currentUser.id){alert('Incorrect password. Editing remains locked.');return;}
-  currentUser=data.user;editUnlocked=true;await renderDetail();
- }catch(e){alert('Could not verify your password: '+(e.message||'Please try again.'));}
+  if(error||!data.user||data.user.id!==currentUser.id)return false;
+  currentUser=data.user;editUnlocked=true;await renderDetail();return true;
+ }catch(e){console.error('Password verification failed:',e);return false;}
  }
 async function unlockStudent(){return unlockRequirementEditing()}
 function backFromDetail(){if(detailOrigin==='student')showScreen('home');else openView()}
 async function openDirectoryStudent(r){
- detailOrigin='view';
+ detailOrigin='view';editUnlocked=false;currentRecord=null;
+ try{const {data,error}=await sb.auth.getSession();if(!error)currentUser=data.session?.user||null;}catch(e){console.warn(e);}
  if(currentUser && currentUser.id===r.id){
   try{await loadMyRecord();}catch(e){console.error(e);currentRecord=null;}
   if(currentRecord){editUnlocked=false;await renderDetail();showScreen('detail');return;}
  }
- currentRecord=null;editUnlocked=false;
  await renderPublicDetail(r);
  showScreen('detail');
 }

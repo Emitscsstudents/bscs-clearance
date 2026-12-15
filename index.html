@@ -176,7 +176,7 @@ async function login(){
   document.getElementById('studentPassword').value='';
   document.getElementById('yearLevel').value='';
   document.getElementById('section').value='';
-  detailOrigin='student';editUnlocked=true;await renderDetail();showScreen('detail');
+  detailOrigin='student';editUnlocked=false;await renderDetail();showScreen('detail');
   await loadDirectory();
  }catch(e){
   console.error('Login/setup error:',e);
@@ -224,10 +224,24 @@ async function renderDetail(){
   if(editUnlocked){const controls=document.createElement('div');controls.className='upload-actions';const upload=document.createElement('button');upload.textContent=path?'Change picture':req.button;upload.onclick=()=>askUpload(req.key);controls.append(upload);box.append(controls)}
   body.append(box);
  }
- if(!editUnlocked){const note=document.createElement('p');note.className='note';note.textContent='Sign in to edit your own clearance requirements.';body.append(note)}
- else{const note=document.createElement('p');note.className='small';note.textContent='Your changes are saved to your student account and can be accessed on another device.';body.append(note)}
+ if(!editUnlocked && currentUser && currentUser.id===r.id){
+  const editButton=document.createElement('button');editButton.textContent='Unlock Editing';editButton.onclick=unlockRequirementEditing;body.append(editButton);
+  const note=document.createElement('p');note.className='note';note.textContent='Enter your student account password to unlock the buttons for uploading or changing your requirement photos.';body.append(note);
+ }else if(!editUnlocked){const note=document.createElement('p');note.className='note';note.textContent='Only this student can edit their own requirement photos.';body.append(note)}
+ else{const note=document.createElement('p');note.className='small';note.textContent='Editing unlocked. Your changes are saved to your student account.';body.append(note)}
 }
-async function unlockStudent(){if(currentUser){editUnlocked=true;await renderDetail()}}
+async function unlockRequirementEditing(){
+ if(!currentUser||!currentRecord||currentUser.id!==currentRecord.id){alert('Only the student who owns this record can edit it.');return;}
+ const password=prompt('Enter your student account password to unlock editing:');
+ if(password===null)return;
+ if(!password){alert('Please enter your password.');return;}
+ try{
+  const {data,error}=await sb.auth.signInWithPassword({email:currentUser.email,password});
+  if(error||!data.user||data.user.id!==currentUser.id){alert('Incorrect password. Editing remains locked.');return;}
+  currentUser=data.user;editUnlocked=true;await renderDetail();
+ }catch(e){alert('Could not verify your password: '+(e.message||'Please try again.'));}
+ }
+async function unlockStudent(){return unlockRequirementEditing()}
 function backFromDetail(){if(detailOrigin==='student')showScreen('home');else openView()}
 async function openDirectoryStudent(r){
  detailOrigin='view';

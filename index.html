@@ -247,7 +247,7 @@ async function openDirectoryStudent(r){
  detailOrigin='view';
  if(currentUser && currentUser.id===r.id){
   try{await loadMyRecord();}catch(e){console.error(e);currentRecord=null;}
-  if(currentRecord){editUnlocked=true;await renderDetail();showScreen('detail');return;}
+  if(currentRecord){editUnlocked=false;await renderDetail();showScreen('detail');return;}
  }
  currentRecord=null;editUnlocked=false;
  await renderPublicDetail(r);

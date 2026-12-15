@@ -104,7 +104,7 @@ const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let records=[],directoryRecords=[],currentRecord=null,currentUser=null,detailOrigin='view',editUnlocked=false;
 function recordId(r){return r.id}
 async function loadDirectory(){
- const {data,error}=await sb.from('student_directory').select('id,name,year,section,enrolled,student_copy_submitted,admission_card_submitted,fees_submitted').order('year').order('name');
+ const {data,error}=await sb.from('student_directory').select('id,name,year,section,enrolled,student_copy,admission_card,fees,student_copy_submitted,admission_card_submitted,fees_submitted').order('year').order('name');
  if(error){console.error(error);document.getElementById('studentList').innerHTML='<p class="error">Could not load student list. Please check the Supabase setup.</p>';return}
  directoryRecords=data||[];renderList();
 }
@@ -230,7 +230,12 @@ async function renderDetail(){
 async function unlockStudent(){if(currentUser){editUnlocked=true;await renderDetail()}}
 function backFromDetail(){if(detailOrigin==='student')showScreen('home');else openView()}
 async function openDirectoryStudent(r){
- currentRecord=null;editUnlocked=false;detailOrigin='view';
+ detailOrigin='view';
+ if(currentUser && currentUser.id===r.id){
+  try{await loadMyRecord();}catch(e){console.error(e);currentRecord=null;}
+  if(currentRecord){editUnlocked=true;await renderDetail();showScreen('detail');return;}
+ }
+ currentRecord=null;editUnlocked=false;
  await renderPublicDetail(r);
  showScreen('detail');
 }
@@ -247,15 +252,23 @@ async function renderPublicDetail(r){
  add('Year level',r.year||'Not provided');
  add('Section',r.section?'Section '+r.section:'No section');
  const requirements=[
-  ['Student copy',!!r.student_copy_submitted],
-  ['Admission card',!!r.admission_card_submitted],
-  ['Other fees',!!r.fees_submitted]
+  ['Student copy',!!r.student_copy_submitted,r.student_copy],
+  ['Admission card',!!r.admission_card_submitted,r.admission_card],
+  ['Other fees',!!r.fees_submitted,r.fees]
  ];
  const heading=document.createElement('h3');heading.style.marginTop='22px';heading.textContent='Clearance requirements';body.append(heading);
- requirements.forEach(([label,done])=>add(label,done?'Submitted':'Missing',done));
+ for(const [label,done,path] of requirements){
+  add(label,done?'Submitted':'Missing',done);
+  if(path){
+   const image=document.createElement('img');image.className='preview';image.alt=label+' uploaded photo';
+   image.src=sb.storage.from('clearance-documents').getPublicUrl(path).data.publicUrl;
+   image.onerror=()=>{image.replaceWith(Object.assign(document.createElement('p'),{className:'small',textContent:'Photo could not be displayed. Please check the Supabase bucket settings.'}));};
+   body.append(image);
+  }
+ }
  const allDone=requirements.every(item=>item[1]);
  add('Overall status',allDone?'All requirements completed':'Requirements incomplete',allDone);
- const note=document.createElement('p');note.className='small';note.textContent='This public page shows requirement completion status only. Uploaded document pictures are private.';body.append(note);
+ const note=document.createElement('p');note.className='note';note.textContent='Teachers and visitors can view submitted requirement photos. Students can sign in to upload or replace their own photos.';body.append(note);
 }
 async function deleteStudentRecord(r){
  if(!r||!r.id)return;
@@ -314,6 +327,14 @@ function capturePhoto(){
 }
 function closeCamera(){if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null}document.getElementById('cameraVideo').srcObject=null;closeModal('cameraModal')}
 window.addEventListener('beforeunload',()=>{if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop())});
+// Restore the student's existing Supabase session after refreshing the website.
+(async function restoreStudentSession(){
+ try{
+  const {data,error}=await sb.auth.getSession();
+  if(error)throw error;
+  if(data.session){currentUser=data.session.user;}
+ }catch(e){console.warn('Could not restore login session:',e.message);}
+})();
 </script>
 </body>
 </html>

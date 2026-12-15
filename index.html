@@ -61,6 +61,12 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
  <label for="section">Section (if your year has one)</label>
  <select id="section"><option value="">No section</option><option value="A">Section A</option><option value="B">Section B</option></select>
  <div id="loginError" class="error" role="alert"></div>
+ <div id="resendPanel" class="req hidden">
+  <strong>Email confirmation</strong>
+  <p class="small">Didn't receive the confirmation email? You can send it again to the same address.</p>
+  <button id="resendButton" type="button" class="secondary" onclick="resendConfirmation()">Resend Confirmation Email</button>
+  <p id="resendMessage" class="small" role="status"></p>
+ </div>
  <div class="actions"><button onclick="login()">Log In</button><button class="secondary" onclick="showScreen('home')">Back</button></div>
  <p class="small">First time? Enter your name, email, and a password of at least 6 characters, then select your year level.</p>
 </section>
@@ -157,6 +163,28 @@ function showScreen(id){document.querySelectorAll('.screen').forEach(x=>x.classL
 function isEnrolled(r){return !!r.enrolled || !!r.student_copy}
 function statusHTML(ok,yes='Enrolled',no='Not Enrolled'){return `<span class="status ${ok?'enrolled':'not-enrolled'}">${ok?yes:no}</span>`}
 function togglePassword(){const p=document.getElementById('studentPassword');p.type=p.type==='password'?'text':'password'}
+async function resendConfirmation(){
+ const email=document.getElementById('studentEmail').value.trim().toLowerCase();
+ const button=document.getElementById('resendButton');
+ const message=document.getElementById('resendMessage');
+ message.textContent='';
+ if(!email){message.textContent='Enter the same email address you used to register.';document.getElementById('studentEmail').focus();return;}
+ button.disabled=true;button.textContent='Sending...';
+ try{
+  const {error}=await sb.auth.resend({
+   type:'signup',
+   email,
+   options:{emailRedirectTo:window.location.origin+window.location.pathname}
+  });
+  if(error)throw error;
+  message.textContent='A new confirmation email has been requested for '+email+'. Check your inbox and spam folder.';
+ }catch(e){
+  console.error('Resend confirmation failed:',e);
+  message.textContent='Could not resend: '+(e.message||'Please wait a moment and try again. If this email is already confirmed, sign in normally.');
+ }finally{
+  button.disabled=false;button.textContent='Resend Confirmation Email';
+ }
+}
 async function login(){
  const email=document.getElementById('studentEmail').value.trim().toLowerCase();
  const enteredName=document.getElementById('studentName').value.trim().toUpperCase();
@@ -169,6 +197,13 @@ async function login(){
  try{
   let result=await sb.auth.signInWithPassword({email,password});
   if(result.error){
+   const authErrorCode=String(result.error.code||'').toLowerCase();
+   const authErrorMessage=String(result.error.message||'').toLowerCase();
+   if(authErrorCode==='email_not_confirmed'||authErrorMessage.includes('email not confirmed')){
+    document.getElementById('resendPanel').classList.remove('hidden');
+    error.textContent='Your email address is not confirmed yet. You can resend the confirmation email below.';
+    return;
+   }
    if(!enteredName||!enteredYear){
     error.textContent='If this is your first time, enter your full name and year level. If you already have an account, check your password.';
     return;
@@ -176,7 +211,8 @@ async function login(){
    result=await sb.auth.signUp({email,password,options:{data:{full_name:enteredName,year:enteredYear,section:enteredSection}}});
    if(result.error){error.textContent='Account could not be created: '+result.error.message;return}
    if(!result.data.session){
-    error.textContent='Your account was created. Please verify the confirmation email, then return and log in. Your name and year level are saved with your account.';
+    document.getElementById('resendPanel').classList.remove('hidden');
+    error.textContent='Your account was created. Check your email for the confirmation link. If it does not arrive, use Resend Confirmation Email below.';
     return;
    }
   }

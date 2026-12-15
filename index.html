@@ -53,7 +53,7 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
 </section>
 <section id="login" class="screen card">
  <h2>Log In</h2>
- <label for="studentName">Full Name</label><input id="studentName" autocomplete="name" autocapitalize="characters" oninput="this.value=this.value.toUpperCase()" style="text-transform:uppercase" placeholder="Enter your full name">
+ <label for="studentEmail">Email Address</label><input id="studentEmail" type="email" autocomplete="email" placeholder="Enter your school email"><label for="studentName">Full Name</label><input id="studentName" autocomplete="name" autocapitalize="characters" oninput="this.value=this.value.toUpperCase()" style="text-transform:uppercase" placeholder="Enter your full name">
  <label for="studentPassword">Password</label>
  <div class="password-wrap"><input id="studentPassword" type="password" autocomplete="current-password" placeholder="Enter password"><button class="secondary eye" type="button" onclick="togglePassword()" aria-label="Show or hide password">◉</button></div>
  <label for="yearLevel">Year level (first time only)</label>
@@ -69,7 +69,7 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
  <div class="searchrow"><input id="search" placeholder="Search student name" oninput="renderList()"><button onclick="renderList()">Search</button></div>
  <div class="tablehead"><span>Student</span><span>Enrolled / Not Enrolled</span></div>
  <div id="studentList"></div>
- <p class="small">Tip: Tap a student's name to view details. Press and hold a name to delete that student.</p>
+ <p class="small">The public list shows names and enrollment status only. Students must sign in to view their own clearance details.</p>
 </section>
 <section id="detail" class="screen card">
  <div class="topline"><h2 id="detailName"></h2><button class="secondary" onclick="backFromDetail()">Back</button></div>
@@ -91,59 +91,118 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
 </div>
 <input id="galleryInput" class="file-input" type="file" accept="image/*" onchange="gallerySelected(event)">
 <canvas id="photoCanvas" class="hidden"></canvas>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const REQUIREMENTS=[
  {key:'student_copy',label:'Student copy',button:'Upload student copy'},
  {key:'admission_card',label:'Admission card',button:'Upload admission card'},
  {key:'fees',label:'Other fees',button:'Upload proof of payment'}
 ];
-const STORAGE_KEY='bscs_clearance_records_v2';
-const firebaseConfig = {
- apiKey: "AIzaSyBSmCYM9mqv7DrN9GJJXEliVT1tmbqDyYY",
- authDomain: "bscs-clearance-system.firebaseapp.com",
- projectId: "bscs-clearance-system",
- storageBucket: "bscs-clearance-system.firebasestorage.app",
- messagingSenderId: "96933033931",
- appId: "1:96933033931:web:dd690fbab6a29b18c8284e"
-};
-firebase.initializeApp(firebaseConfig);
-const db=firebase.firestore(), cloudStorage=firebase.storage(), auth=firebase.auth();
-let cloudReady=false,firstCloudSnapshot=true,cloudSyncError='';
-let records=loadRecords(),currentRecord=null,detailOrigin='view',editUnlocked=false;
-function recordId(r){return encodeURIComponent(r.name.trim().toUpperCase())}
-async function startCloudSync(){
- try{
-  await auth.signInAnonymously();
-  db.collection('students').onSnapshot(async snapshot=>{
-   const remote=snapshot.docs.map(d=>d.data());
-   if(firstCloudSnapshot){
-    firstCloudSnapshot=false;
-    const merged=new Map(remote.map(r=>[recordId(r),r]));
-    for(const local of records){
-     const id=recordId(local);
-     if(!merged.has(id)){merged.set(id,local);await db.collection('students').doc(id).set(local)}
-    }
-    records=[...merged.values()];
-    localStorage.setItem(STORAGE_KEY,JSON.stringify(records));
-    cloudReady=true;
-   }else{
-    records=remote;
-    localStorage.setItem(STORAGE_KEY,JSON.stringify(records));
-   }
-   if(document.getElementById('view').classList.contains('active'))renderList();
-   if(currentRecord){
-    const updated=records.find(r=>r.name===currentRecord.name);
-    if(updated){currentRecord=updated;if(document.getElementById('detail').classList.contains('active'))renderDetail()}
-    else if(document.getElementById('detail').classList.contains('active'))backFromDetail();
-   }
-  },err=>{cloudSyncError=err.message;console.error('Cloud sync:',err)});
- }catch(err){cloudSyncError=err.message;console.error('Firebase sign-in failed:',err)}
+const SUPABASE_URL='https://lmdecpgbtkunawqqknip.supabase.co';
+const SUPABASE_KEY='sb_publishable_cLlU7lSrKo8M2aLzm5GA_g_5AFU7_89';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let records=[],directoryRecords=[],currentRecord=null,currentUser=null,detailOrigin='view',editUnlocked=false;
+function recordId(r){return r.id}
+async function loadDirectory(){
+ const {data,error}=await sb.from('student_directory').select('id,name,year,section,enrolled').order('year').order('name');
+ if(error){console.error(error);document.getElementById('studentList').innerHTML='<p class="error">Could not load student list. Please check the Supabase setup.</p>';return}
+ directoryRecords=data||[];renderList();
 }
-startCloudSync();
+async function loadMyRecord(){
+ if(!currentUser)return null;
+ const {data,error}=await sb.from('students').select('*').eq('id',currentUser.id).maybeSingle();
+ if(error)throw error;
+ currentRecord=data||null;return currentRecord;
+}
+async function saveRecords(){
+ if(!currentRecord||!currentUser)return false;
+ const {error}=await sb.from('students').upsert(currentRecord);
+ if(error){alert('Could not save your record: '+error.message);return false}
+ return true;
+}
+function showScreen(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active')}
+function isEnrolled(r){return !!r.enrolled || !!r.student_copy}
+function statusHTML(ok,yes='Enrolled',no='Not Enrolled'){return `<span class="status ${ok?'enrolled':'not-enrolled'}">${ok?yes:no}</span>`}
+function togglePassword(){const p=document.getElementById('studentPassword');p.type=p.type==='password'?'text':'password'}
+async function login(){
+ const email=document.getElementById('studentEmail').value.trim().toLowerCase();
+ const name=document.getElementById('studentName').value.trim().toUpperCase();
+ const password=document.getElementById('studentPassword').value;
+ const year=document.getElementById('yearLevel').value;
+ const section=document.getElementById('section').value;
+ const error=document.getElementById('loginError');error.textContent='';
+ if(!email||!password){error.textContent='Please enter your email address and password.';return}
+ let result=await sb.auth.signInWithPassword({email,password});
+ if(result.error){
+  if(!name||!year){error.textContent='For a first-time account, enter your full name and select your year level. If you already registered, check your email and password.';return}
+  if(password.length<6){error.textContent='Use a password with at least 6 characters.';return}
+  result=await sb.auth.signUp({email,password,options:{data:{full_name:name,year,section}}});
+  if(result.error){error.textContent=result.error.message;return}
+  if(!result.data.session){error.textContent='A confirmation email has been sent. Verify your email, then return and log in.';return}
+ }
+ currentUser=result.data.user;
+ try{
+  let record=await loadMyRecord();
+  if(!record){
+   if(!name||!year){error.textContent='Please enter your full name and year level to finish setting up your student record.';await sb.auth.signOut();currentUser=null;return}
+   record={id:currentUser.id,name,year,section,student_copy:null,admission_card:null,fees:null};
+   currentRecord=record;
+   if(!await saveRecords())return;
+  }
+  document.getElementById('studentEmail').value='';
+  document.getElementById('studentName').value='';
+  document.getElementById('studentPassword').value='';
+  document.getElementById('yearLevel').value='';
+  document.getElementById('section').value='';
+  detailOrigin='student';editUnlocked=true;await renderDetail();showScreen('detail');
+  await loadDirectory();
+ }catch(e){error.textContent='Could not load your student record: '+e.message}
+}
+async function openView(){document.getElementById('search').value='';await loadDirectory();showScreen('view')}
+function renderList(){
+ const q=document.getElementById('search').value.trim().toUpperCase(),root=document.getElementById('studentList');root.innerHTML='';
+ let found=0;
+ for(const year of ['1st Year','2nd Year','3rd Year','4th Year']){
+  const students=directoryRecords.filter(r=>r.year===year&&String(r.name||'').includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
+  if(q&&!students.length)continue;
+  const heading=document.createElement('div');heading.className='year-heading';heading.textContent=year;root.append(heading);
+  const groups=[{label:'',section:''},{label:'(A)',section:'A'},{label:'(B)',section:'B'}];
+  for(const group of groups){
+   const members=students.filter(r=>(r.section||'')===group.section);if(!members.length)continue;
+   if(group.label){const sub=document.createElement('div');sub.className='section-heading';sub.textContent=group.label;root.append(sub)}
+   members.forEach((r,index)=>{
+    const row=document.createElement('div');row.className='student-row';
+    const name=document.createElement('span');name.className='name';name.textContent=(index+1)+'. '+r.name;row.append(name);
+    const status=document.createElement('span');status.className='status '+(r.enrolled?'enrolled':'not-enrolled');status.textContent=r.enrolled?'Enrolled':'Not Enrolled';row.append(status);root.append(row);found++;
+   });
+  }
+ }
+ if(!found)root.innerHTML='<p class="center">No student found.</p>';
+}
+async function renderDetail(){
+ const r=currentRecord;if(!r)return;
+ document.getElementById('detailName').textContent=r.name;
+ const body=document.getElementById('detailBody');body.innerHTML='';
+ const addInfo=(left,right,ok=null)=>{const row=document.createElement('div');row.className='student-row';const l=document.createElement('strong');l.textContent=left;row.append(l);if(ok===null){const v=document.createElement('span');v.textContent=right;row.append(v)}else{const s=document.createElement('span');s.className='status '+(ok?'enrolled':'not-enrolled');s.textContent=right;row.append(s)}body.append(row)};
+ addInfo('Year level',r.year);if(r.section)addInfo('Section','Section '+r.section);addInfo('Status',r.student_copy?'Enrolled':'Not Enrolled',!!r.student_copy);
+ const heading=document.createElement('h3');heading.style.marginTop='22px';heading.textContent='Requirements:';body.append(heading);
+ for(const req of REQUIREMENTS){
+  const path=r[req.key],box=document.createElement('div');box.className='req';
+  const head=document.createElement('div');head.className='req-head';const title=document.createElement('strong');title.textContent=req.label;
+  const state=document.createElement('span');state.className='status '+(path?'enrolled':'not-enrolled');state.textContent=path?'Submitted':'Missing';head.append(title,state);box.append(head);
+  if(path){
+   const img=document.createElement('img');img.className='preview';img.alt=req.label;img.src=path.startsWith('http')?path:(await sb.storage.from('clearance-documents').createSignedUrl(path,3600)).data?.signedUrl||'';
+   box.append(img);
+  }
+  if(editUnlocked){const controls=document.createElement('div');controls.className='upload-actions';const upload=document.createElement('button');upload.textContent=path?'Change picture':req.button;upload.onclick=()=>askUpload(req.key);controls.append(upload);box.append(controls)}
+  body.append(box);
+ }
+ if(!editUnlocked){const note=document.createElement('p');note.className='note';note.textContent='Sign in to edit your own clearance requirements.';body.append(note)}
+ else{const note=document.createElement('p');note.className='small';note.textContent='Your changes are saved to your student account and can be accessed on another device.';body.append(note)}
+}
+async function unlockStudent(){if(currentUser){editUnlocked=true;await renderDetail()}}
+function backFromDetail(){if(detailOrigin==='student')showScreen('home');else openView()}
+function confirmDelete(){alert('Student records can only be deleted by an authorized administrator.')}
 let uploadKey=null,cameraStream=null,longPressTimer=null,longPressTriggered=false;
 function loadRecords(){try{const data=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');return Array.isArray(data)?data:[]}catch(e){return []}}
 function saveRecords(){
@@ -249,14 +308,16 @@ function readImageFile(file){
  const reader=new FileReader();reader.onload=()=>saveUploadedImage(reader.result);reader.onerror=()=>alert('Could not read that picture.');reader.readAsDataURL(file);
 }
 async function saveUploadedImage(data){
- if(!currentRecord||!uploadKey)return;
- const key=uploadKey,record=currentRecord,old=record[key];
+ if(!currentRecord||!currentUser||!uploadKey)return;
+ const key=uploadKey,record=currentRecord;
  try{
-  const ref=cloudStorage.ref('clearance/'+recordId(record)+'/'+key+'-'+Date.now()+'.jpg');
-  const result=await ref.putString(data,'data_url',{contentType:'image/jpeg'});
-  record[key]=await result.ref.getDownloadURL();
-  if(!saveRecords()){record[key]=old;return}
-  renderDetail();
+  const response=await fetch(data);const blob=await response.blob();
+  const path=currentUser.id+'/'+key+'-'+Date.now()+'.jpg';
+  const {error:uploadError}=await sb.storage.from('clearance-documents').upload(path,blob,{contentType:'image/jpeg',upsert:false});
+  if(uploadError)throw uploadError;
+  const {error:updateError}=await sb.from('students').update({[key]:path}).eq('id',currentUser.id);
+  if(updateError)throw updateError;
+  record[key]=path;await renderDetail();await loadDirectory();
  }catch(e){alert('Picture upload failed: '+e.message)}
 }
 async function openCamera(){

@@ -62,7 +62,7 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
  <select id="section"><option value="">No section</option><option value="A">Section A</option><option value="B">Section B</option></select>
  <div id="loginError" class="error" role="alert"></div>
  <div class="actions"><button onclick="login()">Log In</button><button class="secondary" onclick="showScreen('home')">Back</button></div>
- <p class="small">First time? Enter your name and create a password of at least 4 characters, then select your year level.</p>
+ <p class="small">First time? Enter your name, email, and a password of at least 6 characters, then select your year level.</p>
 </section>
 <section id="view" class="screen card">
  <div class="topline"><h2>BSCS CLEARANCE</h2><button class="secondary" onclick="showScreen('home')">Back</button></div>
@@ -116,8 +116,18 @@ async function loadMyRecord(){
 }
 async function saveRecords(){
  if(!currentRecord||!currentUser)return false;
- const {error}=await sb.from('students').upsert(currentRecord);
- if(error){alert('Could not save your record: '+error.message);return false}
+ const payload={
+  id:currentUser.id,
+  name:String(currentRecord.name||'').trim().toUpperCase(),
+  year:currentRecord.year,
+  section:currentRecord.section||'',
+  student_copy:currentRecord.student_copy||null,
+  admission_card:currentRecord.admission_card||null,
+  fees:currentRecord.fees||null
+ };
+ const {data,error}=await sb.from('students').upsert(payload,{onConflict:'id'}).select().single();
+ if(error){console.error('Supabase student save failed:',error);alert('Student record was NOT saved. Supabase says: '+error.message);return false}
+ currentRecord=data;
  return true;
 }
 function showScreen(id){document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active')}
@@ -126,27 +136,39 @@ function statusHTML(ok,yes='Enrolled',no='Not Enrolled'){return `<span class="st
 function togglePassword(){const p=document.getElementById('studentPassword');p.type=p.type==='password'?'text':'password'}
 async function login(){
  const email=document.getElementById('studentEmail').value.trim().toLowerCase();
- const name=document.getElementById('studentName').value.trim().toUpperCase();
+ const enteredName=document.getElementById('studentName').value.trim().toUpperCase();
  const password=document.getElementById('studentPassword').value;
- const year=document.getElementById('yearLevel').value;
- const section=document.getElementById('section').value;
+ const enteredYear=document.getElementById('yearLevel').value;
+ const enteredSection=document.getElementById('section').value;
  const error=document.getElementById('loginError');error.textContent='';
  if(!email||!password){error.textContent='Please enter your email address and password.';return}
- let result=await sb.auth.signInWithPassword({email,password});
- if(result.error){
-  if(!name||!year){error.textContent='For a first-time account, enter your full name and select your year level. If you already registered, check your email and password.';return}
-  if(password.length<6){error.textContent='Use a password with at least 6 characters.';return}
-  result=await sb.auth.signUp({email,password,options:{data:{full_name:name,year,section}}});
-  if(result.error){error.textContent=result.error.message;return}
-  if(!result.data.session){error.textContent='A confirmation email has been sent. Verify your email, then return and log in.';return}
- }
- currentUser=result.data.user;
+ if(password.length<6){error.textContent='Your password must have at least 6 characters.';return}
  try{
+  let result=await sb.auth.signInWithPassword({email,password});
+  if(result.error){
+   if(!enteredName||!enteredYear){
+    error.textContent='If this is your first time, enter your full name and year level. If you already have an account, check your password.';
+    return;
+   }
+   result=await sb.auth.signUp({email,password,options:{data:{full_name:enteredName,year:enteredYear,section:enteredSection}}});
+   if(result.error){error.textContent='Account could not be created: '+result.error.message;return}
+   if(!result.data.session){
+    error.textContent='Your account was created. Please verify the confirmation email, then return and log in. Your name and year level are saved with your account.';
+    return;
+   }
+  }
+  currentUser=result.data.user;
+  const metadata=currentUser.user_metadata||{};
   let record=await loadMyRecord();
   if(!record){
-   if(!name||!year){error.textContent='Please enter your full name and year level to finish setting up your student record.';await sb.auth.signOut();currentUser=null;return}
-   record={id:currentUser.id,name,year,section,student_copy:null,admission_card:null,fees:null};
-   currentRecord=record;
+   const name=enteredName||String(metadata.full_name||'').toUpperCase();
+   const year=enteredYear||metadata.year||'';
+   const section=enteredSection||metadata.section||'';
+   if(!name||!year){
+    error.textContent='Your account is signed in, but your student details are missing. Enter your full name and year level, then log in again.';
+    await sb.auth.signOut();currentUser=null;return;
+   }
+   currentRecord={id:currentUser.id,name,year,section,student_copy:null,admission_card:null,fees:null};
    if(!await saveRecords())return;
   }
   document.getElementById('studentEmail').value='';
@@ -156,7 +178,10 @@ async function login(){
   document.getElementById('section').value='';
   detailOrigin='student';editUnlocked=true;await renderDetail();showScreen('detail');
   await loadDirectory();
- }catch(e){error.textContent='Could not load your student record: '+e.message}
+ }catch(e){
+  console.error('Login/setup error:',e);
+  error.textContent='Could not complete login or save your student record: '+(e.message||'Unknown error');
+ }
 }
 async function openView(){document.getElementById('search').value='';await loadDirectory();showScreen('view')}
 function renderList(){

@@ -104,7 +104,7 @@ const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let records=[],directoryRecords=[],currentRecord=null,currentUser=null,detailOrigin='view',editUnlocked=false;
 function recordId(r){return r.id}
 async function loadDirectory(){
- const {data,error}=await sb.from('student_directory').select('id,name,year,section,enrolled').order('year').order('name');
+ const {data,error}=await sb.from('student_directory').select('id,name,year,section,enrolled,student_copy_submitted,admission_card_submitted,fees_submitted').order('year').order('name');
  if(error){console.error(error);document.getElementById('studentList').innerHTML='<p class="error">Could not load student list. Please check the Supabase setup.</p>';return}
  directoryRecords=data||[];renderList();
 }
@@ -231,8 +231,31 @@ async function unlockStudent(){if(currentUser){editUnlocked=true;await renderDet
 function backFromDetail(){if(detailOrigin==='student')showScreen('home');else openView()}
 async function openDirectoryStudent(r){
  currentRecord=null;editUnlocked=false;detailOrigin='view';
- if(currentUser&&currentUser.id===r.id){try{const mine=await loadMyRecord();if(mine){currentRecord=mine;detailOrigin='student';editUnlocked=true;await renderDetail();showScreen('detail');return}}catch(e){console.error(e)}}
- alert('For privacy, students can view their full clearance details only after signing in to their own account.');
+ await renderPublicDetail(r);
+ showScreen('detail');
+}
+async function renderPublicDetail(r){
+ document.getElementById('detailName').textContent=r.name||'Student details';
+ const body=document.getElementById('detailBody');body.innerHTML='';
+ const add=(label,value,ok=null)=>{
+  const row=document.createElement('div');row.className='student-row';
+  const left=document.createElement('strong');left.textContent=label;row.append(left);
+  if(ok===null){const right=document.createElement('span');right.textContent=value;row.append(right)}
+  else{const status=document.createElement('span');status.className='status '+(ok?'enrolled':'not-enrolled');status.textContent=value;row.append(status)}
+  body.append(row);
+ };
+ add('Year level',r.year||'Not provided');
+ add('Section',r.section?'Section '+r.section:'No section');
+ const requirements=[
+  ['Student copy',!!r.student_copy_submitted],
+  ['Admission card',!!r.admission_card_submitted],
+  ['Other fees',!!r.fees_submitted]
+ ];
+ const heading=document.createElement('h3');heading.style.marginTop='22px';heading.textContent='Clearance requirements';body.append(heading);
+ requirements.forEach(([label,done])=>add(label,done?'Submitted':'Missing',done));
+ const allDone=requirements.every(item=>item[1]);
+ add('Overall status',allDone?'All requirements completed':'Requirements incomplete',allDone);
+ const note=document.createElement('p');note.className='small';note.textContent='This public page shows requirement completion status only. Uploaded document pictures are private.';body.append(note);
 }
 async function deleteStudentRecord(r){
  if(!r||!r.id)return;

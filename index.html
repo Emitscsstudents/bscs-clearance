@@ -53,7 +53,7 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
 </section>
 <section id="login" class="screen card">
  <h2>Log In</h2>
- <label for="studentEmail">Email Address</label><input id="studentEmail" type="email" autocomplete="email" placeholder="Enter your school email"><label for="studentName">Full Name</label><input id="studentName" autocomplete="name" autocapitalize="characters" oninput="this.value=this.value.toUpperCase()" style="text-transform:uppercase" placeholder="Enter your full name">
+ <label for="studentEmail">Shared Gmail Address</label><input id="studentEmail" type="email" autocomplete="email" placeholder="Enter the shared Gmail address"><label for="studentUsername">Student Username</label><input id="studentUsername" autocomplete="username" autocapitalize="none" placeholder="Create or enter your unique username"><label for="studentName">Full Name</label><input id="studentName" autocomplete="name" autocapitalize="characters" oninput="this.value=this.value.toUpperCase()" style="text-transform:uppercase" placeholder="Enter your full name">
  <label for="studentPassword">Password</label>
  <div class="password-wrap"><input id="studentPassword" type="password" autocomplete="current-password" placeholder="Enter password"><button class="secondary eye" type="button" onclick="togglePassword()" aria-label="Show or hide password">◉</button></div>
  <label for="yearLevel">Year level (first time only)</label>
@@ -68,7 +68,7 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
   <p id="resendMessage" class="small" role="status"></p>
  </div>
  <div class="actions"><button onclick="login()">Log In</button><button class="secondary" onclick="showScreen('home')">Back</button></div>
- <p class="small">First time? Enter your name, email, and a password of at least 6 characters, then select your year level.</p>
+ <p class="small">First time? Enter the shared Gmail address, your unique username, full name, password, and year level. Confirmation emails arrive in the same inbox.</p>
 </section>
 <section id="view" class="screen card">
  <div class="topline"><h2>BSCS CLEARANCE</h2><button class="secondary" onclick="showScreen('home')">Back</button></div>
@@ -163,8 +163,23 @@ function showScreen(id){document.querySelectorAll('.screen').forEach(x=>x.classL
 function isEnrolled(r){return !!r.enrolled || !!r.student_copy}
 function statusHTML(ok,yes='Enrolled',no='Not Enrolled'){return `<span class="status ${ok?'enrolled':'not-enrolled'}">${ok?yes:no}</span>`}
 function togglePassword(){const p=document.getElementById('studentPassword');p.type=p.type==='password'?'text':'password'}
+function createLoginEmail(sharedEmail,username){
+ const email=String(sharedEmail||'').trim().toLowerCase(),user=String(username||'').trim().toLowerCase();
+ if(!email)return '';
+ if(!user)return email; // Existing accounts can continue using their original email.
+ if(!/^[a-z0-9._-]{3,24}$/.test(user))throw new Error('Username must be 3–24 characters and use only letters, numbers, dots, underscores, or hyphens.');
+ const parts=email.split('@');
+ if(parts.length!==2||!parts[0]||!parts[1])throw new Error('Enter a valid Gmail address.');
+ if(!['gmail.com','googlemail.com'].includes(parts[1]))throw new Error('Please use a Gmail address so all plus-address confirmation emails reach one inbox.');
+ if(parts[0].includes('+'))throw new Error('Enter your regular Gmail address without a + suffix.');
+ if(parts[0].length+user.length+1>64)throw new Error('That Gmail address and username combination is too long.');
+ return parts[0]+'+'+user+'@'+parts[1];
+}
 async function resendConfirmation(){
- const email=document.getElementById('studentEmail').value.trim().toLowerCase();
+ const sharedEmail=document.getElementById('studentEmail').value.trim().toLowerCase();
+ const username=document.getElementById('studentUsername').value.trim();
+ let email='';
+ try{email=createLoginEmail(sharedEmail,username)}catch(e){document.getElementById('resendMessage').textContent=e.message;return;}
  const button=document.getElementById('resendButton');
  const message=document.getElementById('resendMessage');
  message.textContent='';
@@ -186,13 +201,17 @@ async function resendConfirmation(){
  }
 }
 async function login(){
- const email=document.getElementById('studentEmail').value.trim().toLowerCase();
+ const sharedEmail=document.getElementById('studentEmail').value.trim().toLowerCase();
+ const username=document.getElementById('studentUsername').value.trim().toLowerCase();
  const enteredName=document.getElementById('studentName').value.trim().toUpperCase();
  const password=document.getElementById('studentPassword').value;
+ let email='';
+ try{email=createLoginEmail(sharedEmail,username)}catch(e){document.getElementById('loginError').textContent=e.message;return;}
  const enteredYear=document.getElementById('yearLevel').value;
  const enteredSection=document.getElementById('section').value;
  const error=document.getElementById('loginError');error.textContent='';
- if(!email||!password){error.textContent='Please enter your email address and password.';return}
+ if(!sharedEmail||!password){error.textContent='Please enter the shared Gmail address and password.';return}
+ if(username&&!/^[a-z0-9._-]{3,24}$/.test(username)){error.textContent='Username must be 3–24 characters and use only letters, numbers, dots, underscores, or hyphens.';return}
  if(password.length<6){error.textContent='Your password must have at least 6 characters.';return}
  try{
   let result=await sb.auth.signInWithPassword({email,password});
@@ -204,11 +223,11 @@ async function login(){
     error.textContent='Your email address is not confirmed yet. You can resend the confirmation email below.';
     return;
    }
-   if(!enteredName||!enteredYear){
-    error.textContent='If this is your first time, enter your full name and year level. If you already have an account, check your password.';
+   if(!username||!enteredName||!enteredYear){
+    error.textContent='For a new account, enter a unique username, your full name, and year level. Existing accounts can sign in with the original email and leave username blank.';
     return;
    }
-   result=await sb.auth.signUp({email,password,options:{data:{full_name:enteredName,year:enteredYear,section:enteredSection}}});
+   result=await sb.auth.signUp({email,password,options:{data:{full_name:enteredName,year:enteredYear,section:enteredSection,student_username:username,shared_email:sharedEmail}}});
    if(result.error){error.textContent='Account could not be created: '+result.error.message;return}
    if(!result.data.session){
     document.getElementById('resendPanel').classList.remove('hidden');
@@ -231,6 +250,7 @@ async function login(){
    if(!await saveRecords())return;
   }
   document.getElementById('studentEmail').value='';
+  document.getElementById('studentUsername').value='';
   document.getElementById('studentName').value='';
   document.getElementById('studentPassword').value='';
   document.getElementById('yearLevel').value='';
@@ -350,22 +370,24 @@ async function renderPublicDetail(r){
  const editPanel=document.createElement('div');editPanel.className='req';editPanel.style.marginTop='18px';
  const editTitle=document.createElement('strong');editTitle.textContent='Student editing';editPanel.append(editTitle);
  const editNote=document.createElement('p');editNote.className='small';editNote.textContent='Only the student who owns this record can edit requirements. Enter the account credentials to verify ownership.';editPanel.append(editNote);
- const email=document.createElement('input');email.type='email';email.autocomplete='username';email.placeholder='Student account email';email.style.width='100%';email.style.marginTop='8px';
+ const email=document.createElement('input');email.type='email';email.autocomplete='email';email.placeholder='Shared Gmail address';email.style.width='100%';email.style.marginTop='8px';
+ const username=document.createElement('input');username.type='text';username.autocomplete='username';username.placeholder='Student username';username.style.width='100%';username.style.marginTop='8px';
  const password=document.createElement('input');password.type='password';password.autocomplete='current-password';password.placeholder='Student account password';password.style.width='100%';password.style.marginTop='8px';
  const unlock=document.createElement('button');unlock.textContent='Verify and Edit';unlock.style.width='100%';unlock.style.marginTop='10px';
  const feedback=document.createElement('p');feedback.className='small';
  unlock.onclick=async()=>{
-  if(!email.value.trim()||!password.value){feedback.textContent='Enter your student email and password.';return;}
+  if(!email.value.trim()||!username.value.trim()||!password.value){feedback.textContent='Enter the shared Gmail, student username, and password.';return;}
   unlock.disabled=true;feedback.textContent='Verifying student account...';
   try{
-   const {data,error}=await sb.auth.signInWithPassword({email:email.value.trim(),password:password.value});
+   const loginEmail=createLoginEmail(email.value.trim(),username.value.trim());
+   const {data,error}=await sb.auth.signInWithPassword({email:loginEmail,password:password.value});
    if(error||!data.user||data.user.id!==r.id){feedback.textContent='These credentials do not belong to this student. Editing is not allowed.';unlock.disabled=false;return;}
    currentUser=data.user;await loadMyRecord();
    if(!currentRecord){feedback.textContent='No student record was found for this account.';unlock.disabled=false;return;}
    editUnlocked=true;detailOrigin='student';await renderDetail();
   }catch(e){feedback.textContent='Could not verify account: '+(e.message||'Please try again.');unlock.disabled=false;}
  };
- editPanel.append(email,password,unlock,feedback);body.append(editPanel);
+ editPanel.append(email,username,password,unlock,feedback);body.append(editPanel);
  const note=document.createElement('p');note.className='note';note.textContent='Teachers and visitors can view submitted requirement photos. Only the student whose account matches this record can unlock editing.';body.append(note);
 }
 async function deleteStudentRecord(r){

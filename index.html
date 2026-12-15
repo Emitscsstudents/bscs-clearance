@@ -104,7 +104,7 @@ const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let records=[],directoryRecords=[],currentRecord=null,currentUser=null,detailOrigin='view',editUnlocked=false;
 function recordId(r){return r.id}
 function formatStudentName(value){
- const raw=String(value||'').trim().replace(/\\s+/g,' ');
+ const raw=String(value||'').trim().replace(/\s+/g,' ');
  if(!raw)return '';
  const title=s=>s.toLowerCase().replace(/(^|[\\s'-])([a-z])/g,(m,p,l)=>p+l.toUpperCase());
  let surname,given;
@@ -115,7 +115,7 @@ function formatStudentName(value){
   if(parts.length<2)return title(raw);
   surname=parts.pop();given=parts.join(' ');
  }
- given=given.split(' ').map(part=>/^[A-Za-z]\\.?$/.test(part)?part.replace(/\\.?$/,'.').toUpperCase():title(part)).join(' ');
+ given=given.split(' ').map(part=>/^[A-Za-z]\.?$/.test(part)?part.replace(/\.?$/,'.').toUpperCase():title(part)).join(' ');
  return title(surname)+', '+given;
 }
 function studentSortName(value){

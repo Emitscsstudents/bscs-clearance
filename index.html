@@ -91,8 +91,12 @@ input:focus,select:focus{outline:2px solid #8dd9e1;border-color:var(--cyan)}
 </div>
 <input id="galleryInput" class="file-input" type="file" accept="image/*" onchange="gallerySelected(event)">
 <canvas id="photoCanvas" class="hidden"></canvas>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;document.write('<script src=&quot;https://unpkg.com/@supabase/supabase-js@2&quot;><\\/script>')"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="this.onerror=null;document.write('<script src=&quot;https://unpkg.com/@supabase/supabase-js@2&quot;><\/script>')"></script>
 <script>
+// Remove tracking query parameters such as utm_source=chatgpt.com from the address bar.
+if (window.location.search) {
+  window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+}
 const REQUIREMENTS=[
  {key:'student_copy',label:'Student copy',button:'Upload student copy'},
  {key:'admission_card',label:'Admission card',button:'Upload admission card'},

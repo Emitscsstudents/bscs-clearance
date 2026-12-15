@@ -313,23 +313,23 @@ async function renderPublicDetail(r){
  add('Overall status',allDone?'All requirements completed':'Requirements incomplete',allDone);
  const editPanel=document.createElement('div');editPanel.className='req';editPanel.style.marginTop='18px';
  const editTitle=document.createElement('strong');editTitle.textContent='Student editing';editPanel.append(editTitle);
- const editNote=document.createElement('p');editNote.className='small';editNote.textContent='Only the student who is signed in to the matching account can edit this record. Enter your password to verify.';editPanel.append(editNote);
+ const editNote=document.createElement('p');editNote.className='small';editNote.textContent='Only the student who owns this record can edit requirements. Enter the account credentials to verify ownership.';editPanel.append(editNote);
+ const email=document.createElement('input');email.type='email';email.autocomplete='username';email.placeholder='Student account email';email.style.width='100%';email.style.marginTop='8px';
  const password=document.createElement('input');password.type='password';password.autocomplete='current-password';password.placeholder='Student account password';password.style.width='100%';password.style.marginTop='8px';
  const unlock=document.createElement('button');unlock.textContent='Verify and Edit';unlock.style.width='100%';unlock.style.marginTop='10px';
  const feedback=document.createElement('p');feedback.className='small';
  unlock.onclick=async()=>{
-  if(!password.value){feedback.textContent='Enter your student account password.';return;}
-  if(!currentUser||currentUser.id!==r.id){feedback.textContent='Please sign in through the Student page first, then return to this student's details.';return;}
-  unlock.disabled=true;feedback.textContent='Verifying password...';
+  if(!email.value.trim()||!password.value){feedback.textContent='Enter your student email and password.';return;}
+  unlock.disabled=true;feedback.textContent='Verifying student account...';
   try{
-   const {data,error}=await sb.auth.signInWithPassword({email:currentUser.email,password:password.value});
-   if(error||!data.user||data.user.id!==r.id){feedback.textContent='Incorrect password. Editing is not allowed.';unlock.disabled=false;return;}
+   const {data,error}=await sb.auth.signInWithPassword({email:email.value.trim(),password:password.value});
+   if(error||!data.user||data.user.id!==r.id){feedback.textContent='These credentials do not belong to this student. Editing is not allowed.';unlock.disabled=false;return;}
    currentUser=data.user;await loadMyRecord();
    if(!currentRecord){feedback.textContent='No student record was found for this account.';unlock.disabled=false;return;}
    editUnlocked=true;detailOrigin='student';await renderDetail();
-  }catch(e){feedback.textContent='Could not verify password: '+(e.message||'Please try again.');unlock.disabled=false;}
+  }catch(e){feedback.textContent='Could not verify account: '+(e.message||'Please try again.');unlock.disabled=false;}
  };
- editPanel.append(password,unlock,feedback);body.append(editPanel);
+ editPanel.append(email,password,unlock,feedback);body.append(editPanel);
  const note=document.createElement('p');note.className='note';note.textContent='Teachers and visitors can view submitted requirement photos. Only the student whose account matches this record can unlock editing.';body.append(note);
 }
 async function deleteStudentRecord(r){

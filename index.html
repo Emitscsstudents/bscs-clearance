@@ -106,7 +106,7 @@ function recordId(r){return r.id}
 function formatStudentName(value){
  const raw=String(value||'').trim().replace(/\s+/g,' ');
  if(!raw)return '';
- const title=s=>s.toLowerCase().replace(/(^|[\\s'-])([a-z])/g,(m,p,l)=>p+l.toUpperCase());
+ const title=s=>s.toLowerCase().replace(/(^|[\s'-])([a-z])/g,(m,p,l)=>p+l.toUpperCase());
  let surname,given;
  if(raw.includes(',')){
   const parts=raw.split(',');surname=parts.shift().trim();given=parts.join(',').trim();

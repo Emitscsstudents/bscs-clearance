@@ -197,8 +197,10 @@ function renderList(){
    if(group.label){const sub=document.createElement('div');sub.className='section-heading';sub.textContent=group.label;root.append(sub)}
    members.forEach((r,index)=>{
     const row=document.createElement('div');row.className='student-row';
-    const name=document.createElement('span');name.className='name';name.textContent=(index+1)+'. '+r.name;row.append(name);
-    const status=document.createElement('span');status.className='status '+(r.enrolled?'enrolled':'not-enrolled');status.textContent=r.enrolled?'Enrolled':'Not Enrolled';row.append(status);root.append(row);found++;
+    const name=document.createElement('span');name.className='name';name.textContent=(index+1)+'. '+r.name;name.title='Tap to view details';name.style.cursor='pointer';name.onclick=()=>openDirectoryStudent(r);row.append(name);
+    const status=document.createElement('span');status.className='status '+(r.enrolled?'enrolled':'not-enrolled');status.textContent=r.enrolled?'Enrolled':'Not Enrolled';row.append(status);
+    const del=document.createElement('button');del.type='button';del.className='danger';del.textContent='Delete';del.style.padding='8px 10px';del.style.fontSize='12px';del.onclick=()=>deleteStudentRecord(r);row.append(del);
+    let pressTimer=null;row.addEventListener('touchstart',()=>{pressTimer=setTimeout(()=>{pressTimer=null;deleteStudentRecord(r)},650)},{passive:true});row.addEventListener('touchend',()=>{if(pressTimer)clearTimeout(pressTimer);pressTimer=null});row.addEventListener('touchmove',()=>{if(pressTimer)clearTimeout(pressTimer);pressTimer=null});row.addEventListener('contextmenu',e=>{e.preventDefault();deleteStudentRecord(r)});root.append(row);found++;
    });
   }
  }
@@ -227,7 +229,27 @@ async function renderDetail(){
 }
 async function unlockStudent(){if(currentUser){editUnlocked=true;await renderDetail()}}
 function backFromDetail(){if(detailOrigin==='student')showScreen('home');else openView()}
-function confirmDelete(){alert('Student records can only be deleted by an authorized administrator.')}
+async function openDirectoryStudent(r){
+ currentRecord=null;editUnlocked=false;detailOrigin='view';
+ if(currentUser&&currentUser.id===r.id){try{const mine=await loadMyRecord();if(mine){currentRecord=mine;detailOrigin='student';editUnlocked=true;await renderDetail();showScreen('detail');return}}catch(e){console.error(e)}}
+ alert('For privacy, students can view their full clearance details only after signing in to their own account.');
+}
+async function deleteStudentRecord(r){
+ if(!r||!r.id)return;
+ if(!confirm('Delete '+r.name+' from the student list? This removes the student record and cannot be undone.'))return;
+ try{
+  const {data,error}=await sb.rpc('delete_student_record',{p_student_id:r.id});
+  if(error)throw error;
+  if(data!==true)throw new Error('The record was not deleted. Please check the Supabase SQL setup.');
+  directoryRecords=directoryRecords.filter(x=>x.id!==r.id);
+  if(currentRecord&&currentRecord.id===r.id){currentRecord=null;showScreen('view')}
+  renderList();
+  alert('Student record deleted from the list.');
+ }catch(e){
+  console.error('Delete failed:',e);
+  alert('Could not delete this student. Run the public-delete SQL setup in Supabase first. Details: '+(e.message||'Unknown error'));
+ }
+}
 let uploadKey=null,cameraStream=null,longPressTimer=null,longPressTriggered=false;
 function askUpload(key){uploadKey=key;document.getElementById('uploadModal').classList.add('open')}
 function closeModal(id){document.getElementById(id).classList.remove('open')}

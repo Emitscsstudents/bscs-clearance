@@ -110,7 +110,14 @@ const REQUIREMENTS=[
 ];
 const SUPABASE_URL='https://lmdecpgbtkunawqqknip.supabase.co';
 const SUPABASE_KEY='sb_publishable_cLlU7lSrKo8M2aLzm5GA_g_5AFU7_89';
-const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let sb=null;
+function ensureSupabase(){
+ if(!sb && window.supabase && typeof window.supabase.createClient==='function'){
+  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+ }
+ return sb;
+}
+ensureSupabase();
 let records=[],directoryRecords=[],currentRecord=null,currentUser=null,detailOrigin='view',editUnlocked=false;
 function recordId(r){return r.id}
 function formatStudentName(value){
@@ -133,6 +140,11 @@ function studentSortName(value){
  return formatted.split(',')[0].toLocaleLowerCase()+' '+formatted.split(',').slice(1).join(',').toLocaleLowerCase();
 }
 async function loadDirectory(){
+ const root=document.getElementById('studentList');
+ if(!ensureSupabase()){
+  root.innerHTML='<p class="error">The connection is still loading. Please refresh the page or open it in Chrome.</p>';
+  return;
+ }
  const {data,error}=await sb.from('student_directory').select('id,name,year,section,enrolled,student_copy,admission_card,fees,student_copy_submitted,admission_card_submitted,fees_submitted').order('year').order('name');
  if(error){console.error(error);document.getElementById('studentList').innerHTML='<p class="error">Could not load student list. Please check the Supabase setup.</p>';return}
  directoryRecords=data||[];renderList();
@@ -164,6 +176,7 @@ function isEnrolled(r){return !!r.enrolled || !!r.student_copy}
 function statusHTML(ok,yes='Enrolled',no='Not Enrolled'){return `<span class="status ${ok?'enrolled':'not-enrolled'}">${ok?yes:no}</span>`}
 function togglePassword(){const p=document.getElementById('studentPassword');p.type=p.type==='password'?'text':'password'}
 async function resendConfirmation(){
+ if(!ensureSupabase()){document.getElementById('resendMessage').textContent='The secure connection is unavailable. Please refresh the page or open it in Chrome.';return;}
  const email=document.getElementById('studentEmail').value.trim().toLowerCase();
  const button=document.getElementById('resendButton');
  const message=document.getElementById('resendMessage');
@@ -192,6 +205,7 @@ async function login(){
  const enteredYear=document.getElementById('yearLevel').value;
  const enteredSection=document.getElementById('section').value;
  const error=document.getElementById('loginError');error.textContent='';
+ if(!ensureSupabase()){error.textContent='The secure connection is unavailable. Please refresh the page or open it in Chrome.';return;}
  if(!email||!password){error.textContent='Please enter your email address and password.';return}
  if(password.length<6){error.textContent='Your password must have at least 6 characters.';return}
  try{
@@ -242,7 +256,7 @@ async function login(){
   error.textContent='Could not complete login or save your student record: '+(e.message||'Unknown error');
  }
 }
-async function openView(){document.getElementById('search').value='';await loadDirectory();showScreen('view')}
+async function openView(){document.getElementById('search').value='';showScreen('view');await loadDirectory()}
 function renderList(){
  const q=document.getElementById('search').value.trim().toUpperCase(),root=document.getElementById('studentList');root.innerHTML='';
  let found=0;
@@ -428,6 +442,7 @@ window.addEventListener('beforeunload',()=>{if(cameraStream)cameraStream.getTrac
 // Restore the student's existing Supabase session after refreshing the website.
 (async function restoreStudentSession(){
  try{
+  if(!ensureSupabase())return;
   const {data,error}=await sb.auth.getSession();
   if(error)throw error;
   if(data.session){currentUser=data.session.user;}
